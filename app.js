@@ -1,7 +1,8 @@
-/* Каталог VIP International — мини-приложение бота @vip_doctorbot.
+/* Каталог VIP International — мини-приложение бота @vip_doctorbot. Витрина аптеки: товары на полках, ценники, корзина-чек.
    Статичный сайт (GitHub Pages): данные в data.js, заказ уходит в бота ссылкой t.me/<бот>?start=o_<код корзины>.
-   Параметры ссылки: c=<имя консультанта>, p=<индекс>x<кол-во>,… (программа из бота), bot=<username бота>. */
+   Параметры: c=<имя консультанта>, p=<индекс>x<кол-во>,… (программа из бота), bot=<username>, tab=, open=<id>, demo=cart. */
 'use strict';
+{
 const D = window.DATA;
 const tg = window.Telegram && window.Telegram.WebApp;
 const P = Object.fromEntries(D.products.map((p) => [p.id, p]));
@@ -10,36 +11,41 @@ const qs = new URLSearchParams(location.search);
 const BOT = (qs.get('bot') || 'vip_doctorbot').replace(/[^\w]/g, '');
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-const esc = (s) => String(s || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const norm = (s) => String(s || '').toLowerCase().replace(/ё/g, 'е');
 const money = (n) => `${Math.round(n).toLocaleString('ru-RU')} ₽`;
-const haptic = (k = 'light') => { try { tg && tg.HapticFeedback && (k === 'ok' ? tg.HapticFeedback.notificationOccurred('success') : k === 'sel' ? tg.HapticFeedback.selectionChanged() : tg.HapticFeedback.impactOccurred(k)); } catch (e) { /* */ } };
+const icon = (id) => `<svg class="ico"><use href="#i-${id}"/></svg>`;
+const plural = (n, a, b, c) => { const m = n % 10, h = n % 100; return m === 1 && h !== 11 ? a : m >= 2 && m <= 4 && (h < 12 || h > 14) ? b : c; };
+const cases = (n) => `${n} ${plural(n, 'кейс', 'кейса', 'кейсов')}`;
+const haptic = (k = 'light') => { try { const h = tg && tg.HapticFeedback; if (!h) return; k === 'ok' ? h.notificationOccurred('success') : k === 'sel' ? h.selectionChanged() : h.impactOccurred(k); } catch (e) { /* */ } };
 
 /* ───────── состояние ───────── */
 const store = {
-  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } },
+  get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* */ } },
 };
 let cart = store.get('vip_cart', {});
 for (const id of Object.keys(cart)) if (!P[id] || !(cart[id] > 0)) delete cart[id];
-let fav = new Set(store.get('vip_fav', []).filter((id) => P[id]));
-let tab = 'home';
+const fav = new Set(store.get('vip_fav', []).filter((id) => P[id]));
+const seen = new Set(store.get('vip_seen', []));
+let tab = 'home', openId = null;
 const flt = { section: 'all', concern: null, q: '' };
-let openId = null;
 
 /* ───────── Telegram ───────── */
 if (tg) {
   tg.ready(); tg.expand();
-  try { tg.setHeaderColor('#0c0a07'); tg.setBackgroundColor('#0c0a07'); tg.setBottomBarColor && tg.setBottomBarColor('#0c0a07'); } catch (e) { /* */ }
+  try { tg.setHeaderColor('#0b5d3b'); tg.setBackgroundColor('#ffffff'); tg.setBottomBarColor && tg.setBottomBarColor('#ffffff'); } catch (e) { /* */ }
   try { tg.disableVerticalSwipes && tg.disableVerticalSwipes(); } catch (e) { /* */ }
-  tg.BackButton && tg.BackButton.onClick(goBack);
+  if (tg.BackButton) tg.BackButton.onClick(() => goBack());
 }
+const isOn = (id) => $(id).classList.contains('on');
 function syncBack() {
-  const need = !!openId || $('#cart').classList.contains('on') || tab !== 'home';
+  const need = isOn('#stories') || isOn('#cart') || !!openId || tab !== 'home';
   if (tg && tg.BackButton) need ? tg.BackButton.show() : tg.BackButton.hide();
 }
 function goBack() {
-  if ($('#cart').classList.contains('on')) return closeCart();
+  if (isOn('#stories')) return closeStories();
+  if (isOn('#cart')) return closeCart();
   if (openId) return closeProduct();
   if (tab !== 'home') return setTab('home');
 }
@@ -52,26 +58,23 @@ function openBot(param) {
 function toast(t) {
   const el = $('#toast'); el.textContent = t; el.hidden = false;
   el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
-  clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 2200);
+  clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 2000);
 }
 
-/* ───────── цвета студии ───────── */
-function mix(hex, to, k) {
-  const a = hex.match(/\w\w/g).map((x) => parseInt(x, 16)), b = to.match(/\w\w/g).map((x) => parseInt(x, 16));
-  return '#' + a.map((v, i) => Math.round(v + (b[i] - v) * k).toString(16).padStart(2, '0')).join('');
-}
-const tints = (p) => `--t1:${mix(p.tint, '#ffffff', 0.18)};--t2:${mix(p.tint, '#000000', 0.42)}`;
-const studio = (p, cls = '') => `<div class="studio ${p.kind} ${cls}" style="${tints(p)}"><img src="${p.img}" alt="" loading="lazy" decoding="async"></div>`;
+/* ───────── картинки ───────── */
+const imgTag = (p, cls = '') => `<img class="${p.kind === 'photo' ? 'ph' : ''} ${cls}" src="${p.img}" alt="" loading="lazy" decoding="async">`;
+const shot = (p) => `<div class="shot ${p.kind}">${imgTag(p)}</div>`;
+const thumb = (p) => `<span class="th">${imgTag(p)}</span>`;
 
 /* ───────── корзина и пакеты ───────── */
 const cartIds = () => Object.keys(cart).filter((id) => cart[id] > 0);
 const cartCount = () => cartIds().reduce((s, id) => s + cart[id], 0);
-function casesOf(c = cart) {
+function casesOf() {
   let big = 0, small = 0;
-  for (const id of Object.keys(c)) { const p = P[id]; if (!p) continue; if (p.price >= D.casePrice) big += c[id]; else small += c[id]; }
+  for (const id of cartIds()) { if (P[id].price >= D.casePrice) big += cart[id]; else small += cart[id]; }
   return big + Math.ceil(small / 2);
 }
-const retailOf = (c = cart) => Object.keys(c).reduce((s, id) => s + (P[id] ? P[id].price * c[id] : 0), 0);
+const retailOf = () => cartIds().reduce((s, id) => s + P[id].price * cart[id], 0);
 const perCase = (pk) => pk.price / pk.cases;
 /** самый дешёвый набор пакетов, покрывающий n кейсов (пакеты можно сочетать) */
 function bestPlan(n) {
@@ -86,23 +89,19 @@ function bestPlan(n) {
   for (let i = n; i <= lim; i++) if (cost[i] < cost[best] - 0.5 || (Math.abs(cost[i] - cost[best]) < 0.5 && i > best)) best = i;
   const packs = []; let i = best;
   while (i > 0 && pick[i]) { packs.push(pick[i]); i = Math.max(0, i - pick[i].cases); }
-  const cases = packs.reduce((s, pk) => s + pk.cases, 0);
-  return { price: cost[best], cases, packs };
+  return { price: cost[best], cases: packs.reduce((s, pk) => s + pk.cases, 0), packs };
 }
 function planName(packs) {
-  const cnt = {};
-  packs.forEach((pk) => (cnt[pk.name] = (cnt[pk.name] || 0) + 1));
-  return Object.entries(cnt).sort((a, b) => D.packs.find((x) => x.name === b[0]).cases - D.packs.find((x) => x.name === a[0]).cases)
-    .map(([n, k]) => (k > 1 ? `${n} ×${k}` : n)).join(' + ');
+  const cnt = new Map();
+  packs.slice().sort((a, b) => b.cases - a.cases).forEach((pk) => cnt.set(pk.name, (cnt.get(pk.name) || 0) + 1));
+  return [...cnt].map(([n, k]) => (k > 1 ? `${n} ×${k}` : n)).join(' + ');
 }
-/** подсказка «добери»: один пакет побольше за небольшую доплату и дешевле за кейс */
-function upsell(n, plan) {
+function upsell(plan) {
   let best = null;
   for (const pk of D.packs) {
     if (pk.cases <= plan.cases) continue;
     const extra = pk.cases - plan.cases, diff = pk.price - plan.price;
-    if (diff <= 0) continue;
-    if (diff / extra < D.casePrice * 0.9 && (!best || perCase(pk) < perCase(best.pk))) best = { pk, extra, diff };
+    if (diff > 0 && diff / extra < D.casePrice * 0.9 && (!best || perCase(pk) < perCase(best.pk))) best = { pk, extra, diff };
   }
   return best;
 }
@@ -111,47 +110,42 @@ function setQty(id, q) {
   const before = cart[id] || 0;
   if (q) cart[id] = q; else delete cart[id];
   store.set('vip_cart', cart);
-  if (q > before) { haptic('light'); bumpBadges(); }
-  else haptic('sel');
+  if (q > before) { haptic('light'); bumpBadges(); } else haptic('sel');
   refreshCounts();
 }
 function bumpBadges() { $$('#cartBadge, #tabBadge').forEach((b) => { b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }); }
 function refreshCounts() {
   const n = cartCount();
   $$('#cartBadge, #tabBadge').forEach((b) => { b.hidden = !n; b.textContent = n; });
-  $$('[data-qty-for]').forEach((el) => (el.outerHTML = qtyCtl(el.dataset.qtyFor)));
+  $$('[data-qty-for]').forEach((el) => { el.outerHTML = qtyCtl(el.dataset.qtyFor); });
   bindQty(document);
   if (openId) renderProductBar();
-  if ($('#cart').classList.contains('on')) renderCart();
+  if (isOn('#cart')) renderCart();
 }
 const qtyCtl = (id) => (cart[id]
   ? `<div class="qty" data-qty-for="${id}"><button data-dec="${id}" aria-label="Меньше">−</button><b>${cart[id]}</b><button data-inc="${id}" aria-label="Больше">+</button></div>`
-  : `<button class="add" data-qty-for="${id}" data-inc="${id}" aria-label="В корзину">+</button>`);
+  : `<button class="add" data-qty-for="${id}" data-inc="${id}" aria-label="В корзину">${icon('plus')}</button>`);
 function bindQty(root) {
-  $$('[data-inc]', root).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const id = b.dataset.inc; setQty(id, (cart[id] || 0) + 1); if ((cart[id] || 0) === 1) toast(`«${P[id].name}» в корзине`); }));
+  $$('[data-inc]', root).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const id = b.dataset.inc; setQty(id, (cart[id] || 0) + 1); if (cart[id] === 1) toast(`«${P[id].name}» в корзине`); }));
   $$('[data-dec]', root).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const id = b.dataset.dec; setQty(id, (cart[id] || 0) - 1); }));
 }
 
-/* ───────── карточки ───────── */
-function priceHTML(p) {
-  return p.price < D.casePrice ? `<div class="price">${money(p.price)}<small>2 шт. в кейсе</small></div>` : `<div class="price">${money(p.price)}<small>1 кейс</small></div>`;
+/* ───────── товар на полке ───────── */
+const priceHTML = (p) => `<div class="price">${money(p.price)}<small>${p.price < D.casePrice ? '2 шт. = 1 кейс' : '1 шт. = 1 кейс'}</small></div>`;
+function itemHTML(p, i = 0) {
+  const mark = p.section === 'new' ? '<span class="mark new">Новинка</span>' : D.hits.includes(p.id) ? '<span class="mark">Хит</span>' : '';
+  return `<div class="item" role="button" tabindex="0" data-open="${p.id}" style="animation-delay:${Math.min(i, 10) * 30}ms">
+    ${mark}<button class="fav ${fav.has(p.id) ? 'on' : ''}" data-fav="${p.id}" aria-label="В избранное">${icon('heart')}</button>
+    ${shot(p)}
+    <div class="tx"><span class="nm">${esc(p.name)}</span><span class="sh">${esc(p.short)}</span><div class="ft">${priceHTML(p)}${qtyCtl(p.id)}</div></div></div>`;
 }
-function cardHTML(p, i = 0) {
-  const badge = p.section === 'new' ? 'Новинка' : D.hits.includes(p.id) ? 'Хит' : '';
-  return `<div class="card" role="button" tabindex="0" data-open="${p.id}" style="animation-delay:${Math.min(i, 12) * 35}ms">
-    ${badge ? `<span class="badge">${badge}</span>` : ''}
-    <button class="fav" data-fav="${p.id}" aria-label="В избранное">${fav.has(p.id) ? '❤️' : '🤍'}</button>
-    ${studio(p)}
-    <div class="tx"><span class="nm">${esc(p.name)}</span><span class="sh">${esc(p.short)}</span>
-      <div class="ft">${priceHTML(p)}${qtyCtl(p.id)}</div></div></div>`;
-}
-function bindCards(root) {
+function bindItems(root) {
   $$('[data-open]', root).forEach((c) => (c.onclick = () => openProduct(c.dataset.open)));
   $$('[data-fav]', root).forEach((b) => (b.onclick = (e) => {
     e.stopPropagation(); const id = b.dataset.fav;
     fav.has(id) ? fav.delete(id) : fav.add(id); store.set('vip_fav', [...fav]);
-    b.textContent = fav.has(id) ? '❤️' : '🤍'; haptic('light');
-    if (fav.has(id)) toast('Добавлено в избранное');
+    $$(`[data-fav="${id}"]`).forEach((x) => x.classList.toggle('on', fav.has(id)));
+    haptic('light'); if (fav.has(id)) toast('В избранном');
   }));
   bindQty(root);
 }
@@ -162,20 +156,21 @@ function renderHome() {
   const hi = h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер';
   const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
   $('#helloTime').textContent = u && u.first_name ? `${hi}, ${u.first_name}` : hi;
-  $('#v-home .lead').textContent = `${D.products.length} продуктов VIP International: подберём под вашу задачу, посчитаем выгодный пакет и передадим заказ консультанту.`;
   const c = (qs.get('c') || '').trim();
-  if (c) {
-    const el = $('#consultant'); el.hidden = false;
-    el.innerHTML = `<div class="av">${esc(c[0].toUpperCase())}</div><div><small>Ваш консультант</small><b>${esc(c)}</b></div>`;
-  }
+  if (c) { const el = $('#consultant'); el.hidden = false; el.innerHTML = `<span class="av">${esc(c[0].toUpperCase())}</span>Ваш консультант: <b>${esc(c)}</b>`; }
+  const waters = ['silver-water', 'magnesium-water', 'gold-water'].map((id) => P[id]).filter(Boolean);
+  $('#showShelf').innerHTML = waters.map((p) => `<img src="${p.img}" alt="${esc(p.name)}" data-open="${p.id}">`).join('');
+  $('#showTags').innerHTML = waters.map((p) => `<button class="ptag" data-open="${p.id}">${esc(p.name.replace('Коллоидная ', ''))}<b>${money(p.price)}</b></button>`).join('');
+  $$('#showShelf [data-open], #showTags [data-open]').forEach((b) => (b.onclick = () => openProduct(b.dataset.open)));
+  renderStoriesRow();
   const pr = D.promo, pk = D.packs.find((x) => x.id === pr.pack);
-  $('#promo').innerHTML = `<span class="tag">🔥 Акция</span><b>${esc(pr.title)}</b><span>${esc(pr.text)}</span><div class="big">${pk ? pk.cases : '%'}</div>`;
-  $('#promo').onclick = () => { setTab('partners'); haptic('light'); };
-  $('#concerns').innerHTML = D.concerns.filter((x) => x.items.length).map((x) => `<button class="concern" data-concern="${x.id}"><span class="ic">${x.icon}</span>${esc(x.title)}</button>`).join('');
-  $$('#concerns [data-concern]').forEach((b) => (b.onclick = () => { flt.concern = b.dataset.concern; flt.section = 'all'; flt.q = ''; $('#q').value = ''; setTab('catalog'); haptic('sel'); }));
-  $('#hits').innerHTML = D.hits.map((id, i) => cardHTML(P[id], i)).join('');
-  $('#news').innerHTML = D.products.filter((p) => p.section === 'new').map(cardHTML).join('');
-  bindCards($('#v-home'));
+  $('#promo').innerHTML = `<span class="stamp">−${pk ? Math.round((1 - perCase(pk) / D.casePrice) * 100) : 30}%</span><div><b>${esc(pr.title)}</b><span>${esc(pr.text)}</span></div>`;
+  $('#promo').onclick = () => { haptic('light'); setTab('partners'); };
+  $('#concerns').innerHTML = D.concerns.filter((x) => x.items.length).map((x) => `<button class="concern" data-concern="${x.id}">${thumb(P[x.items[0]])}${esc(x.title)}</button>`).join('');
+  $$('#concerns [data-concern]').forEach((b) => (b.onclick = () => { flt.concern = b.dataset.concern; flt.section = 'all'; flt.q = ''; $('#q').value = ''; haptic('sel'); setTab('catalog'); }));
+  $('#hits').innerHTML = D.hits.map((id, i) => itemHTML(P[id], i)).join('');
+  $('#news').innerHTML = D.products.filter((p) => p.section === 'new').map(itemHTML).join('');
+  bindItems($('#hits')); bindItems($('#news'));
   renderProgram();
 }
 /* программа из бота: ?p=3x2,7x1 */
@@ -185,14 +180,52 @@ function renderProgram() {
   const items = raw.split(/[,.]/).map((s) => s.split('x')).map(([i, q]) => [byIndex[parseInt(i, 36)], Math.max(1, parseInt(q, 36) || 1)]).filter(([p]) => p);
   if (!items.length) return;
   const box = document.createElement('div');
-  box.id = 'program'; box.className = 'deal'; box.style.margin = '14px 0 0';
+  box.id = 'program'; box.className = 'pad';
   const total = items.reduce((s, [p, q]) => s + p.price * q, 0);
-  box.innerHTML = `<div class="t">Ваша программа из чата</div><div class="n">${items.length} продуктов · ${money(total)}</div>
-    <div class="d">${items.map(([p, q]) => `${esc(p.name)} × ${q}`).join(' · ')}</div>
-    <button class="btn-gold wide" id="progAdd">Положить всё в корзину</button>`;
-  $('.hero-cta').after(box);
+  box.innerHTML = `<h2 class="h2">Ваша программа из чата</h2><div class="receipt">${items.map(([p, q]) => `<div class="rc-row">${esc(p.name)} × ${q}<span></span><b>${money(p.price * q)}</b></div>`).join('')}
+    <div class="rc-row total">Итого<span></span><b>${money(total)}</b></div></div><button class="btn btn-green wide" id="progAdd">Положить всё в корзину</button>`;
+  $('#storiesRow').after(box);
   $('#progAdd').onclick = () => { items.forEach(([p, q]) => (cart[p.id] = Math.max(cart[p.id] || 0, q))); store.set('vip_cart', cart); refreshCounts(); bumpBadges(); haptic('ok'); openCart(); };
 }
+
+/* ───────── сторис: мини-презентация ───────── */
+function storyPic(s) { return P[(s.items && s.items[0]) || 'silver-water']; }
+function renderStoriesRow() {
+  $('#storiesRow').innerHTML = D.stories.map((s, i) => { const p = s.id === 'packs' ? P['collagen'] : s.id === 'start' ? P['hayat-damlasi'] : s.id === 'order' ? P['coffee-ganoderma'] : s.id === 'delivery' ? P['gold-power-strips'] : s.id === 'system' ? P['nitro-energy'] : storyPic(s);
+    return `<button class="st-bub ${seen.has(s.id) ? 'seen' : ''}" data-story="${i}"><span class="ring"><span class="in">${p ? imgTag(p) : ''}</span></span>${esc(s.label)}</button>`; }).join('');
+  $$('[data-story]').forEach((b) => (b.onclick = () => openStories(+b.dataset.story)));
+}
+let stI = 0, stTimer = null;
+const ST_MS = 7000;
+function openStories(i = 0) { stI = i; $('#stories').classList.add('on'); $('#stories').setAttribute('aria-hidden', 'false'); haptic('light'); showStory(); syncBack(); }
+function closeStories() { clearTimeout(stTimer); $('#stories').classList.remove('on', 'paused'); $('#stories').setAttribute('aria-hidden', 'true'); store.set('vip_seen', [...seen]); renderStoriesRow(); syncBack(); }
+function showStory() {
+  clearTimeout(stTimer);
+  const s = D.stories[stI]; if (!s) return closeStories();
+  seen.add(s.id);
+  $('#stBars').innerHTML = D.stories.map((_, k) => `<i class="${k < stI ? 'done' : k === stI ? 'run' : ''}" style="--dur:${ST_MS}ms"><b></b></i>`).join('');
+  let vis = '';
+  if (s.steps) vis = `<div class="st-steps">${D.system.map((x) => `<div><b>${x.n}</b><span>${esc(x.title)}<small>${esc(x.text)}</small></span></div>`).join('')}</div>`;
+  else if (s.packs) vis = `<div class="st-ladder">${D.packs.map((pk) => `<div><span>${esc(pk.name)}</span><i style="width:${Math.round(perCase(pk) / D.casePrice * 100)}%"></i><em>${money(perCase(pk))}</em></div>`).join('')}</div>`;
+  else {
+    const ps = (s.items || []).map((id) => P[id]).filter(Boolean);
+    const pick = ps.length ? ps : [P[{ order: 'coffee-ganoderma', delivery: 'gold-power-strips', start: 'hayat-damlasi' }[s.id] || 'collagen']];
+    const photo = pick.length === 1 && pick[0].kind === 'photo';
+    vis = `<div class="st-visual ${photo ? 'photo' : ''}">${pick.map((p) => `<img src="${p.img}" alt="">`).join('')}</div>`;
+  }
+  $('#stSlide').innerHTML = `${vis}<div class="st-card"><h2>${esc(s.title)}</h2><p>${esc(s.text)}</p>${s.cta ? `<button class="btn btn-green" id="stCta">Подобрать программу</button>` : ''}</div>`;
+  $('#stSlide').style.animation = 'none'; void $('#stSlide').offsetWidth; $('#stSlide').style.animation = '';
+  const cta = $('#stCta'); if (cta) cta.onclick = (e) => { e.stopPropagation(); openBot('consult'); };
+  stTimer = setTimeout(nextStory, ST_MS);
+}
+function nextStory() { haptic('sel'); if (stI < D.stories.length - 1) { stI++; showStory(); } else closeStories(); }
+function prevStory() { haptic('sel'); stI = Math.max(0, stI - 1); showStory(); }
+$('#stNext').onclick = nextStory;
+$('#stPrev').onclick = prevStory;
+$('#stClose').onclick = closeStories;
+let pressT = 0;
+$('#stories').addEventListener('pointerdown', () => { pressT = Date.now(); clearTimeout(stTimer); $('#stories').classList.add('paused'); });
+$('#stories').addEventListener('pointerup', () => { $('#stories').classList.remove('paused'); if (Date.now() - pressT > 350) { stTimer = setTimeout(nextStory, 2500); } });
 
 /* ───────── каталог ───────── */
 function matches(p, q) {
@@ -202,42 +235,55 @@ function matches(p, q) {
 }
 function renderCatalog() {
   const conc = flt.concern && D.concerns.find((x) => x.id === flt.concern);
-  $('#catTitle').innerHTML = conc ? `${conc.icon} ${esc(conc.title)}` : 'Каталог';
-  let list = D.products;
-  if (conc) list = conc.items.map((id) => P[id]);
-  else if (flt.section === 'fav') list = list.filter((p) => fav.has(p.id));
-  else if (flt.section !== 'all') list = list.filter((p) => p.section === flt.section);
-  list = list.filter((p) => matches(p, flt.q));
+  $('#catTitle').textContent = conc ? conc.title : 'Каталог';
   const chips = [];
-  if (conc) chips.push(`<button class="chip on" data-chip="clear">${conc.icon} ${esc(conc.title)} ✕</button>`);
+  if (conc) chips.push(`<button class="chip on" data-chip="clear">${esc(conc.title)} ✕</button>`);
   chips.push(`<button class="chip ${!conc && flt.section === 'all' ? 'on' : ''}" data-chip="all">Все<i>${D.products.length}</i></button>`);
-  if (fav.size) chips.push(`<button class="chip ${flt.section === 'fav' ? 'on' : ''}" data-chip="fav">❤️ Избранное<i>${fav.size}</i></button>`);
-  D.sections.forEach((s) => chips.push(`<button class="chip ${!conc && flt.section === s.id ? 'on' : ''}" data-chip="${s.id}">${s.emoji} ${esc(s.title)}<i>${D.products.filter((p) => p.section === s.id).length}</i></button>`));
+  if (fav.size) chips.push(`<button class="chip ${flt.section === 'fav' ? 'on' : ''}" data-chip="fav">Избранное<i>${fav.size}</i></button>`);
+  D.sections.forEach((s) => chips.push(`<button class="chip ${!conc && flt.section === s.id ? 'on' : ''}" data-chip="${s.id}">${esc(s.title)}<i>${D.products.filter((p) => p.section === s.id).length}</i></button>`));
   $('#chips').innerHTML = chips.join('');
   $$('#chips [data-chip]').forEach((b) => (b.onclick = () => {
-    const v = b.dataset.chip;
-    if (v === 'clear') flt.concern = null; else { flt.concern = null; flt.section = v; }
+    const v = b.dataset.chip; flt.concern = null; if (v !== 'clear') flt.section = v;
     haptic('sel'); renderCatalog(); window.scrollTo({ top: 0, behavior: 'smooth' });
   }));
-  $('#grid').innerHTML = list.map(cardHTML).join('');
-  $('#empty').hidden = list.length > 0;
-  bindCards($('#grid'));
+  let html = '', count = 0;
+  const pass = (p) => matches(p, flt.q);
+  if (conc) { const l = conc.items.map((id) => P[id]).filter(pass); count = l.length; html = l.map(itemHTML).join(''); }
+  else if (flt.section === 'fav') { const l = D.products.filter((p) => fav.has(p.id) && pass(p)); count = l.length; html = l.map(itemHTML).join(''); }
+  else {   // каждая секция — своя полка
+    D.sections.filter((s) => flt.section === 'all' || s.id === flt.section).forEach((s) => {
+      const l = D.products.filter((p) => p.section === s.id && pass(p));
+      if (!l.length) return;
+      count += l.length;
+      html += `<div class="shelf-label">${esc(s.title)}<small>${l.length}</small></div>` + l.map(itemHTML).join('');
+    });
+  }
+  $('#grid').innerHTML = html;
+  $('#empty').hidden = count > 0;
+  bindItems($('#grid'));
 }
 $('#q').addEventListener('input', (e) => { flt.q = e.target.value.trim(); renderCatalog(); });
 
-/* ───────── партнёрам ───────── */
+/* ───────── о нас и партнёрам ───────── */
+function renderAbout() {
+  $('#system').innerHTML = D.system.map((x) => `<div class="sys"><span class="sys-n">${x.n}</span><h3>${esc(x.title)}</h3><p>${esc(x.text)}</p>
+    <div class="sys-items">${x.items.map((id) => `<button data-open="${id}">${thumb(P[id])}${esc(P[id].name.replace(/ \(.*\)$/, ''))}</button>`).join('')}</div></div>`).join('');
+  $$('#system [data-open]').forEach((b) => (b.onclick = () => openProduct(b.dataset.open)));
+  $('#channel').href = D.channel;
+  $('#faq').innerHTML = D.faq.map((f) => `<details><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join('');
+  $('#aboutPlay').onclick = () => openStories(0);
+}
 function renderPartners() {
   const max = D.casePrice;
   $('#packs').innerHTML = D.packs.map((pk) => {
     const pc = perCase(pk), save = Math.round((1 - pc / max) * 100);
-    return `<div class="pack ${pk.id === D.promo.pack ? 'best' : ''}">${save > 0 ? `<span class="save">−${save}%</span>` : ''}
-      <div class="pn">${esc(pk.name)}</div><div class="pp">${money(pk.price)}</div>
-      <div class="pc">${pk.cases} ${pk.cases === 1 ? 'кейс' : pk.cases < 5 ? 'кейса' : 'кейсов'}</div><div class="pu">${money(pc)} за кейс</div>
-      <div class="bar2"><i style="width:${Math.max(6, (1 - pc / max) * 100 / 0.32 * 0.95)}%"></i></div></div>`;
+    return `<div class="rung ${pk.id === D.promo.pack ? 'best' : ''}"><div class="nm">${esc(pk.name)}<small>${cases(pk.cases)}</small></div>
+      <div class="track"><i style="width:${Math.round(pc / max * 100)}%"></i></div>
+      <div class="pr">${money(pk.price)}<small>${money(pc)} за кейс${save > 0 ? ` · −${save}%` : ''}</small></div></div>`;
   }).join('');
-  $('#income').innerHTML = D.income.map((x) => `<details class="inc"><summary><span class="ic">${x.icon}</span>${esc(x.title)}</summary><p>${esc(x.text)}</p></details>`).join('');
+  $('#income').innerHTML = D.income.map((x) => `<details class="inc"><summary>${esc(x.title)}</summary><p>${esc(x.text)}</p></details>`).join('');
   $('#conds').innerHTML = D.conditions.map((t) => `<li>${esc(t)}</li>`).join('');
-  $$('.inc').forEach((d) => d.addEventListener('toggle', () => d.open && haptic('sel')));
+  $$('details').forEach((d) => d.addEventListener('toggle', () => d.open && haptic('sel')));
 }
 
 /* ───────── вкладки ───────── */
@@ -253,31 +299,30 @@ function setTab(t) {
 $$('[data-tab]').forEach((b) => (b.onclick = () => { haptic('sel'); setTab(b.dataset.tab); }));
 $$('[data-go]').forEach((b) => (b.onclick = () => openBot({ consult: 'consult', partner: 'partner_req', ask: 'ask' }[b.dataset.go])));
 $('#cartBtn').onclick = () => { haptic('sel'); openCart(); };
-addEventListener('scroll', () => $('#bar').classList.toggle('scrolled', scrollY > 8), { passive: true });
 
 /* ───────── карточка товара ───────── */
 function openProduct(id) {
   const p = P[id]; if (!p) return;
   openId = id; haptic('light');
-  const tabs = [['benefits', 'Польза'], ['about', 'Описание'], ['usage', 'Как принимать'], ['composition', 'Состав'], ['warnings', 'Важно']].filter(([k]) => p[k]);
+  const tabs = [['benefits', 'Польза'], ['usage', 'Как принимать'], ['composition', 'Состав'], ['about', 'Подробнее'], ['warnings', 'Важно']].filter(([k]) => p[k]);
   const rel = [...new Set(D.concerns.filter((c) => c.items.includes(id)).flatMap((c) => c.items))].filter((x) => x !== id).slice(0, 8);
   const imgs = [p.img, ...(p.more || [])];
-  $('#sheetIn').innerHTML = `<button class="sheet-close" id="pClose" aria-label="Закрыть">✕</button>
-    <div class="p-hero">${studio(p)}</div>
-    ${imgs.length > 1 ? `<div class="p-thumbs">${imgs.map((src, k) => `<button data-img="${src}" style="${tints(p)}"><img src="${src}" alt=""></button>`).join('')}</div>` : ''}
+  $('#sheetIn').innerHTML = `<button class="sheet-close" id="pClose" aria-label="Закрыть">${icon('x')}</button>
+    <div class="p-hero">${shot(p)}</div>
+    ${imgs.length > 1 ? `<div class="p-thumbs">${imgs.map((src) => `<button data-img="${src}"><img src="${src}" alt=""></button>`).join('')}</div>` : ''}
     <div class="p-body">
       <h1>${esc(p.name)}</h1>
       <div class="p-price"><b>${money(p.price)}</b><span>${p.price < D.casePrice ? '2 продукта = 1 кейс 3 990 ₽' : '1 продукт = 1 кейс'}</span></div>
       <p class="p-short">${esc(p.short)}</p>
       ${p.facts.length ? `<div class="facts">${p.facts.map((f) => `<div><small>${esc(f.k)}</small>${esc(f.v)}</div>`).join('')}</div>` : ''}
       ${tabs.length ? `<div class="ptabs">${tabs.map(([k, t], i) => `<button data-pt="${k}" class="${i ? '' : 'on'}">${t}</button>`).join('')}</div><div class="ptext" id="ptext">${esc(p[tabs[0][0]])}</div>` : ''}
-      ${rel.length ? `<div class="related"><h2 class="h2">Часто берут вместе</h2><div class="rail">${rel.map((x, i) => cardHTML(P[x], i)).join('')}</div></div>` : ''}
-      <p class="disclaimer">БАД. Не является лекарственным средством. Перед применением проконсультируйтесь со специалистом.</p>
+      ${rel.length ? `<div class="related"><h2 class="h2">Часто берут вместе</h2><div class="rail" id="relRail">${rel.map((x, i) => itemHTML(P[x], i)).join('')}</div></div>` : ''}
+      <p class="note-s">БАД. Не является лекарственным средством. Перед применением проконсультируйтесь со специалистом.</p>
     </div>`;
   $('#pClose').onclick = closeProduct;
-  $$('[data-pt]').forEach((b) => (b.onclick = () => { $$('[data-pt]').forEach((x) => x.classList.toggle('on', x === b)); const t = $('#ptext'); t.textContent = p[b.dataset.pt]; t.style.animation = 'none'; void t.offsetWidth; t.style.animation = ''; haptic('sel'); }));
+  $$('[data-pt]').forEach((b) => (b.onclick = () => { $$('[data-pt]').forEach((x) => x.classList.toggle('on', x === b)); $('#ptext').textContent = p[b.dataset.pt]; haptic('sel'); }));
   $$('[data-img]').forEach((b) => (b.onclick = () => { $('.p-hero img').src = b.dataset.img; haptic('sel'); }));
-  bindCards($('.related') || document.createElement('div'));
+  if ($('#relRail')) bindItems($('#relRail'));
   renderProductBar();
   $('#sheetIn').scrollTop = 0;
   $('#sheet').classList.add('on'); $('#sheet').setAttribute('aria-hidden', 'false');
@@ -287,8 +332,8 @@ function renderProductBar() {
   const p = P[openId]; if (!p) return;
   const q = cart[p.id] || 0;
   $('#sheetBar').innerHTML = q
-    ? `<div class="bar-qty"><button id="bDec">−</button><b>${q}</b><button id="bInc">+</button></div><button class="btn-gold" id="bGo">В корзину<small>${cartCount()} шт. · ${money(retailOf())}</small></button>`
-    : `<button class="btn-ghost" id="bAsk" style="padding:0 18px">💬</button><button class="btn-gold" id="bAdd">Добавить · ${money(p.price)}</button>`;
+    ? `<div class="bar-qty"><button id="bDec">−</button><b>${q}</b><button id="bInc">+</button></div><button class="btn btn-green" id="bGo">Перейти в корзину<small>${cartCount()} шт. · ${money(retailOf())}</small></button>`
+    : `<button class="icon-btn" id="bAsk" aria-label="Спросить">${icon('chat')}</button><button class="btn btn-green" id="bAdd">В корзину<small>${money(p.price)}</small></button>`;
   const on = (sel, fn) => { const el = $(sel); if (el) el.onclick = fn; };
   on('#bAdd', () => { setQty(p.id, 1); toast('Добавлено в корзину'); });
   on('#bInc', () => setQty(p.id, q + 1));
@@ -298,53 +343,55 @@ function renderProductBar() {
 }
 function closeProduct() { openId = null; $('#sheet').classList.remove('on'); $('#sheet').setAttribute('aria-hidden', 'true'); syncBack(); }
 
-/* ───────── корзина ───────── */
+/* ───────── корзина: аптечный чек ───────── */
 function openCart() { renderCart(); $('#cart').classList.add('on'); $('#cart').setAttribute('aria-hidden', 'false'); haptic('light'); syncBack(); }
 function closeCart() { $('#cart').classList.remove('on'); $('#cart').setAttribute('aria-hidden', 'true'); syncBack(); }
 function renderCart() {
   const ids = cartIds();
   if (!ids.length) {
-    $('#cartIn').innerHTML = `<button class="sheet-close" id="cClose">✕</button><div class="c-empty"><div>🛒</div><b>Корзина пуста</b>Добавьте товары из каталога или подберите программу в чате.</div>`;
-    $('#cartBar').innerHTML = `<button class="btn-ghost" id="cCat" style="flex:1">Открыть каталог</button><button class="btn-gold" id="cCons" style="flex:1">🩺 Подобрать</button>`;
+    $('#cartIn').innerHTML = `<button class="sheet-close" id="cClose" aria-label="Закрыть">${icon('x')}</button><div class="c-empty">${icon('cart')}<b>Корзина пуста</b>Добавьте товары из каталога или подберите программу в чате.</div>`;
+    $('#cartBar').innerHTML = `<button class="btn btn-line" id="cCat" style="flex:1">Каталог</button><button class="btn btn-green" id="cCons" style="flex:1">Подобрать программу</button>`;
     $('#cClose').onclick = closeCart;
     $('#cCat').onclick = () => { closeCart(); setTab('catalog'); };
     $('#cCons').onclick = () => openBot('consult');
     return;
   }
-  const n = casesOf(), retail = retailOf(), plan = bestPlan(n), up = upsell(n, plan);
-  const deal = plan.price < retail - 1;
-  const total = deal ? plan.price : retail;
-  $('#cartIn').innerHTML = `<button class="sheet-close" id="cClose">✕</button>
-    <div class="c-head"><h1>Корзина</h1><p>${cartCount()} шт. · ${n} ${n === 1 ? 'кейс' : n < 5 ? 'кейса' : 'кейсов'}</p></div>
-    <div class="c-list">${ids.map((id) => { const p = P[id]; return `<div class="c-item">${studio(p)}<div><b>${esc(p.name)}</b><span>${money(p.price)} × ${cart[id]}</span></div>${qtyCtl(id)}</div>`; }).join('')}</div>
-    ${deal ? `<div class="deal"><div class="t">Выгоднее пакетом</div><div class="n">${esc(planName(plan.packs))}</div>
-      <div class="d">${plan.cases} ${plan.cases < 5 ? 'кейса' : 'кейсов'} по ${money(plan.price / plan.cases)} вместо ${money(D.casePrice)}${plan.cases > n ? `. Ещё ${plan.cases - n} ${plan.cases - n === 1 ? 'кейс' : plan.cases - n < 5 ? 'кейса' : 'кейсов'} входят в пакет — добавьте товары или возьмите в запас` : ''}.</div>
-      <div class="nums"><div><small>Поштучно</small><s>${money(retail)}</s></div><div><small>Пакетом</small><b>${money(plan.price)}</b></div><div><small>Выгода</small><b class="gold">${money(retail - plan.price)}</b></div></div></div>` : ''}
-    ${up ? `<div class="hint">💡 Ещё <b>+${money(up.diff)}</b> — и пакет <b>${esc(up.pk.name)}</b>: ${up.pk.cases} кейсов по ${money(perCase(up.pk))}. Это на ${up.extra} ${up.extra === 1 ? 'кейс' : up.extra < 5 ? 'кейса' : 'кейсов'} больше.</div>` : ''}
-    <p class="note">Пакет от «Партнёра» и выше оформляется как регистрация партнёром — без обязательных ежемесячных заказов. Оплату и доставку согласует ваш консультант.</p>`;
-  $('#cartBar').innerHTML = `<button class="btn-gold" id="cOrder">Оформить заказ<small>${money(total)}${deal ? ` · ${esc(planName(plan.packs))}` : ''}</small></button>`;
+  const n = casesOf(), retail = retailOf(), plan = bestPlan(n), up = upsell(plan);
+  const deal = plan.price < retail - 1, total = deal ? plan.price : retail, extra = plan.cases - n;
+  $('#cartIn').innerHTML = `<button class="sheet-close" id="cClose" aria-label="Закрыть">${icon('x')}</button>
+    <div class="c-head"><h1>Корзина</h1><p>${cartCount()} шт. · ${cases(n)}</p></div>
+    <div class="c-list">${ids.map((id) => { const p = P[id]; return `<div class="c-item">${thumb(p)}<div><b>${esc(p.name)}</b><span>${money(p.price)} × ${cart[id]}</span></div>${qtyCtl(id)}</div>`; }).join('')}</div>
+    <div class="receipt">
+      <div class="rc-row">Поштучно<span></span>${deal ? `<s>${money(retail)}</s>` : `<b>${money(retail)}</b>`}</div>
+      ${deal ? `<div class="rc-row">Пакетом<span></span><b>${money(plan.price)}</b></div>
+        <div class="rc-plan"><b>${esc(planName(plan.packs))}</b> · ${cases(plan.cases)} по ${money(plan.price / plan.cases)}${extra > 0 ? ` · ${cases(extra)} сверху: добавьте товары или возьмите в запас` : ''}</div>
+        <div class="rc-row save">Выгода<span></span><b>${money(retail - plan.price)}</b></div>` : ''}
+      <div class="rc-row total">К оплате<span></span><b>${money(total)}</b></div>
+    </div>
+    ${up ? `<div class="hint">Ещё <b>+${money(up.diff)}</b> — и пакет «${esc(up.pk.name)}»: ${cases(up.pk.cases)} по ${money(perCase(up.pk))}, на ${cases(up.extra)} больше.</div>` : ''}
+    <p class="note">Пакет от «Партнёра» и выше оформляется как регистрация партнёром, без обязательных ежемесячных заказов. Оплату и доставку согласует ваш консультант.</p>`;
+  $('#cartBar').innerHTML = `<button class="btn btn-green" id="cOrder">Оформить заказ<small>${money(total)}${deal ? ` · ${esc(planName(plan.packs))}` : ''}</small></button>`;
   $('#cClose').onclick = closeCart;
-  $('#cOrder').onclick = () => order();
+  $('#cOrder').onclick = order;
   bindQty($('#cartIn'));
 }
-/** код корзины для /start: o_ + пары (индекс, кол-во) в base36; индекс ≥ 36 — с префиксом «-» и двумя знаками */
+/** код корзины для /start: o_ + пары (индекс, кол-во) в base36; индекс ≥ 36 — «-» и два знака */
 function cartCode() {
   return 'o_' + cartIds().map((id) => {
     const i = P[id].i, q = Math.min(35, cart[id]).toString(36);
     return i < 36 ? i.toString(36) + q : '-' + i.toString(36).padStart(2, '0') + q;
   }).join('').slice(0, 60);
 }
-function order() {
-  haptic('ok');
-  toast('Передаю заказ консультанту…');
-  openBot(cartCode());
-}
+function order() { haptic('ok'); toast('Передаю заказ консультанту'); openBot(cartCode()); }
 
 /* ───────── старт ───────── */
 renderHome();
+renderAbout();
 renderPartners();
 refreshCounts();
 syncBack();
 if (qs.get('tab')) setTab(qs.get('tab'));
 if (qs.get('open')) openProduct(qs.get('open'));
+if (qs.get('story')) openStories(+qs.get('story'));
 if (qs.get('demo') === 'cart') { cart = { 'silver-water': 4, 'magnesium-water': 4, 'gold-water': 2, collagen: 3, 'gold-power-strips': 2, 'vip-omega3': 4, king: 1 }; refreshCounts(); openCart(); }
+}
