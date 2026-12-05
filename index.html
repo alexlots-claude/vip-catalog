@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=2d93d67f">
+<link rel="stylesheet" href="app.css?v=a174989f">
 <script src="https://telegram.org/js/telegram-web-app.js?57"></script>
 </head>
 <body>
@@ -51,7 +51,7 @@
       </div>
     </div>
     <div class="stories-row" id="storiesRow"></div>
-    <button class="vcard" id="vcard"><span class="vthumb"><img src="video/promo.jpg" alt=""><i><svg class="ico"><use href="#i-play"/></svg></i></span><div><b>Ролик о VIP International</b><small>40 секунд: продукты, система, команда</small></div></button>
+    <button class="vcard" id="vcard"><span class="vthumb"><video id="homePrev" muted loop playsinline autoplay preload="metadata" poster="video/promo.jpg" src="video/promo.mp4"></video><i><svg class="ico"><use href="#i-play"/></svg></i></span><div><b>Аптека или природа?</b><small>Ролик о VIP International · 0:42</small></div></button>
     <button class="promo" id="promo"></button>
     <div class="pad"><h2 class="h2">Что вас беспокоит?</h2><div class="concerns" id="concerns"></div></div>
     <div class="pad row-head"><h2 class="h2">Хиты</h2><button class="link" data-tab="catalog">Весь каталог</button></div>
@@ -76,8 +76,14 @@
     <div class="about-top">
       <h1 class="h1">Знакомство с VIP International</h1>
       <p>Турецкая компания здорового образа жизни: почти 40 продуктов и программа по системе Месута.</p>
-      <button class="story-cta" id="aboutVideo"><span class="pl"><svg class="ico"><use href="#i-play"/></svg></span><div><b>Смотреть ролик</b><small>40 секунд о компании и команде</small></div></button>
-      <button class="story-cta" id="aboutPlay"><span class="pl"><svg class="ico"><use href="#i-play"/></svg></span><div><b>Смотреть презентацию</b><small>7 слайдов, около минуты</small></div></button>
+      <button class="vhero" id="aboutVideo" aria-label="Смотреть ролик">
+        <video id="aboutPrev" muted loop playsinline preload="metadata" poster="video/promo.jpg" src="video/promo.mp4"></video>
+        <span class="vh-shade"></span><span class="vh-dur">0:42</span>
+        <span class="vh-text"><b>Аптека или&nbsp;природа?</b><small>40 секунд о VIP International и нашей команде</small></span>
+        <span class="vh-play"><svg class="ico"><use href="#i-play"/></svg></span>
+      </button>
+      <p class="about-st">Коротко в сторис</p>
+      <div class="stories-row about-stories" id="aboutStories"></div>
     </div>
     <div class="pad">
       <h2 class="h2">Система Месута: 4 шага</h2>
@@ -142,7 +148,7 @@
 </section>
 
 <div class="toast" id="toast" hidden></div>
-<script src="data.js?v=2d93d67f"></script>
-<script src="app.js?v=2d93d67f"></script>
+<script src="data.js?v=a174989f"></script>
+<script src="app.js?v=a174989f"></script>
 </body>
 </html>

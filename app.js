@@ -193,8 +193,10 @@ function renderProgram() {
 const studioOf = (id) => (P[id] && P[id].studio && P[id].studio[0]) || (P[id] && P[id].img) || '';
 function renderStoriesRow() {
   const pics = { who: 'silver-water', system: 'nitro-energy', waters: 'magnesium-water', order: 'coffee-ganoderma', packs: 'collagen', delivery: 'gold-power-strips', start: 'hayat-damlasi' };
-  $('#storiesRow').innerHTML = D.stories.map((s, i) => { const p = P[pics[s.id] || 'silver-water'];
+  const html = D.stories.map((s, i) => { const p = P[pics[s.id] || 'silver-water'];
     return `<button class="st-bub ${seen.has(s.id) ? 'seen' : ''}" data-story="${i}"><span class="ring"><span class="in">${p ? imgTag(p) : ''}</span></span>${esc(s.label)}</button>`; }).join('');
+  $('#storiesRow').innerHTML = html;
+  if ($('#aboutStories')) $('#aboutStories').innerHTML = html;
   $$('[data-story]').forEach((b) => (b.onclick = () => openStories(+b.dataset.story)));
 }
 let stI = 0, stTimer = null;
@@ -306,7 +308,6 @@ function renderAbout() {
   $('#channel').href = D.channel;
   $('#faq').innerHTML = D.faq.map((f) => `<details><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join('');
   $('#faqWork').innerHTML = (D.faqWork || []).map((f) => `<details><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join('');
-  $('#aboutPlay').onclick = () => openStories(0);
 }
 function renderPartners() {
   const max = D.casePrice;
@@ -322,8 +323,8 @@ function renderPartners() {
 }
 
 /* ───────── ролик ───────── */
-function openVideo() { const v = $('#vEl'); $('#vplayer').classList.add('on'); $('#vplayer').setAttribute('aria-hidden', 'false'); haptic('light'); try { v.currentTime = 0; const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) { /* */ } syncBack(); }
-function closeVideo() { const v = $('#vEl'); try { v.pause(); } catch (e) { /* */ } $('#vplayer').classList.remove('on'); $('#vplayer').setAttribute('aria-hidden', 'true'); syncBack(); }
+function openVideo() { const v = $('#vEl'); ['aboutPrev', 'homePrev'].forEach((id) => { const x = document.getElementById(id); if (x) x.pause(); }); $('#vplayer').classList.add('on'); $('#vplayer').setAttribute('aria-hidden', 'false'); haptic('light'); try { v.currentTime = 0; const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) { /* */ } syncBack(); }
+function closeVideo() { const v = $('#vEl'); try { v.pause(); } catch (e) { /* */ } $('#vplayer').classList.remove('on'); $('#vplayer').setAttribute('aria-hidden', 'true'); const hp = document.getElementById('homePrev'); if (hp && tab === 'home') { const pr = hp.play(); if (pr && pr.catch) pr.catch(() => {}); } syncBack(); }
 $('#vcard').onclick = openVideo;
 $('#aboutVideo').onclick = openVideo;
 $('#vClose').onclick = closeVideo;
@@ -335,6 +336,8 @@ function setTab(t) {
   $$('.view').forEach((v) => v.classList.toggle('on', v.id === `v-${t}`));
   $$('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
   if (t === 'catalog') renderCatalog();
+  const ap = document.getElementById('aboutPrev');   // превью ролика крутится, только пока вкладка открыта
+  if (ap) { if (t === 'about') { const pr = ap.play(); if (pr && pr.catch) pr.catch(() => {}); } else ap.pause(); }
   window.scrollTo({ top: 0 });
   syncBack();
 }
