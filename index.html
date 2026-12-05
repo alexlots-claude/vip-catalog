@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=ac6eaef3">
+<link rel="stylesheet" href="app.css?v=2d93d67f">
 <script src="https://telegram.org/js/telegram-web-app.js?57"></script>
 </head>
 <body>
@@ -51,6 +51,7 @@
       </div>
     </div>
     <div class="stories-row" id="storiesRow"></div>
+    <button class="vcard" id="vcard"><span class="vthumb"><img src="video/promo.jpg" alt=""><i><svg class="ico"><use href="#i-play"/></svg></i></span><div><b>Ролик о VIP International</b><small>40 секунд: продукты, система, команда</small></div></button>
     <button class="promo" id="promo"></button>
     <div class="pad"><h2 class="h2">Что вас беспокоит?</h2><div class="concerns" id="concerns"></div></div>
     <div class="pad row-head"><h2 class="h2">Хиты</h2><button class="link" data-tab="catalog">Весь каталог</button></div>
@@ -75,6 +76,7 @@
     <div class="about-top">
       <h1 class="h1">Знакомство с VIP International</h1>
       <p>Турецкая компания здорового образа жизни: почти 40 продуктов и программа по системе Месута.</p>
+      <button class="story-cta" id="aboutVideo"><span class="pl"><svg class="ico"><use href="#i-play"/></svg></span><div><b>Смотреть ролик</b><small>40 секунд о компании и команде</small></div></button>
       <button class="story-cta" id="aboutPlay"><span class="pl"><svg class="ico"><use href="#i-play"/></svg></span><div><b>Смотреть презентацию</b><small>7 слайдов, около минуты</small></div></button>
     </div>
     <div class="pad">
@@ -134,8 +136,13 @@
   <button class="st-prev" id="stPrev" aria-label="Назад"></button><button class="st-next" id="stNext" aria-label="Дальше"></button>
 </section>
 
+<section class="vplayer" id="vplayer" aria-hidden="true">
+  <button class="st-close" id="vClose" aria-label="Закрыть"><svg class="ico"><use href="#i-x"/></svg></button>
+  <video id="vEl" playsinline controls preload="none" poster="video/promo.jpg" src="video/promo.mp4"></video>
+</section>
+
 <div class="toast" id="toast" hidden></div>
-<script src="data.js?v=ac6eaef3"></script>
-<script src="app.js?v=ac6eaef3"></script>
+<script src="data.js?v=2d93d67f"></script>
+<script src="app.js?v=2d93d67f"></script>
 </body>
 </html>

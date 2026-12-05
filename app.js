@@ -40,10 +40,11 @@ if (tg) {
 }
 const isOn = (id) => $(id).classList.contains('on');
 function syncBack() {
-  const need = isOn('#stories') || isOn('#cart') || !!openId || tab !== 'home';
+  const need = isOn('#vplayer') || isOn('#stories') || isOn('#cart') || !!openId || tab !== 'home';
   if (tg && tg.BackButton) need ? tg.BackButton.show() : tg.BackButton.hide();
 }
 function goBack() {
+  if (isOn('#vplayer')) return closeVideo();
   if (isOn('#stories')) return closeStories();
   if (isOn('#cart')) return closeCart();
   if (openId) return closeProduct();
@@ -319,6 +320,13 @@ function renderPartners() {
   $('#conds').innerHTML = D.conditions.map((t) => `<li>${esc(t)}</li>`).join('');
   $$('details').forEach((d) => d.addEventListener('toggle', () => d.open && haptic('sel')));
 }
+
+/* ───────── ролик ───────── */
+function openVideo() { const v = $('#vEl'); $('#vplayer').classList.add('on'); $('#vplayer').setAttribute('aria-hidden', 'false'); haptic('light'); try { v.currentTime = 0; const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) { /* */ } syncBack(); }
+function closeVideo() { const v = $('#vEl'); try { v.pause(); } catch (e) { /* */ } $('#vplayer').classList.remove('on'); $('#vplayer').setAttribute('aria-hidden', 'true'); syncBack(); }
+$('#vcard').onclick = openVideo;
+$('#aboutVideo').onclick = openVideo;
+$('#vClose').onclick = closeVideo;
 
 /* ───────── вкладки ───────── */
 function setTab(t) {

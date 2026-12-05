@@ -385,3 +385,16 @@ main { padding: 0 0 8px; }
 .sv-grid img { width: 100%; aspect-ratio: 1 / 1.15; object-fit: cover; border-radius: 14px; animation: pop .55s cubic-bezier(.2, 1.4, .4, 1) both; }
 .stories.paused .sv-marquee .mq { animation-play-state: paused; }
 .st-card { display: none; }
+
+/* ролик */
+.vcard { margin: 14px 16px 0; width: calc(100% - 32px); display: flex; align-items: center; gap: 14px; padding: 10px; border-radius: 18px; background: #fff; box-shadow: 0 0 0 1px var(--line), 0 10px 24px -16px rgba(11, 58, 44, .5); text-align: left; }
+.vthumb { position: relative; flex: none; width: 74px; height: 96px; border-radius: 12px; overflow: hidden; background: var(--green); }
+.vthumb img { width: 100%; height: 100%; object-fit: cover; }
+.vthumb i { position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 50%; background: radial-gradient(circle at 30% 20%, #f3dfb0, var(--brass) 75%); display: grid; place-items: center; }
+.vthumb i .ico { width: 14px; height: 14px; fill: var(--gold-ink); stroke: none; margin-left: 2px; }
+.vcard b { display: block; font-size: 16px; font-weight: 700; } .vcard small { display: block; color: var(--mut); font-size: 13.5px; margin-top: 2px; }
+.vplayer { position: fixed; inset: 0; z-index: 85; background: #000; display: flex; align-items: center; justify-content: center; opacity: 0; pointer-events: none; transition: opacity .25s; }
+.vplayer.on { opacity: 1; pointer-events: auto; }
+.vplayer video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+.vplayer .st-close { z-index: 2; }
+.about-top .story-cta + .story-cta { margin-top: 10px; }
