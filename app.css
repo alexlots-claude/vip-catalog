@@ -306,3 +306,23 @@ main { padding: 0 0 8px; }
 .toast { position: fixed; z-index: 90; left: 50%; bottom: calc(80px + var(--safe-b)); transform: translateX(-50%); padding: 12px 18px; border-radius: 14px; background: var(--ink); color: #fff; font-weight: 600; font-size: 14.5px; white-space: nowrap; box-shadow: 0 10px 30px rgba(0, 0, 0, .25); animation: fade .2s ease both; }
 @media (min-width: 640px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } main, .sheet-in > * { max-width: 760px; margin-left: auto; margin-right: auto; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* ── iOS (WebKit): проценты высоты у картинок во flex-контейнере с aspect-ratio не работают → картинка вылезает.
+      Ставим картинки абсолютно в заданную рамку и вписываем через object-fit. ── */
+.shot { display: block; }
+.shot.cut img { position: absolute; left: 12%; top: 8%; width: 76%; height: calc(90% - 9px); max-width: none; max-height: none; margin: 0; object-fit: contain; object-position: 50% 100%; }
+.shot.photo img { position: absolute; left: 0; top: 0; width: 100%; height: calc(100% - 9px); object-fit: cover; }
+.p-hero .shot.cut img { left: 18%; top: 8%; width: 64%; height: calc(88% - 14px); }
+.p-hero .shot.photo img { height: calc(100% - 14px); }
+.th, .st-bub .in, .c-item .th, .sys-items .th, .concern .th { position: relative; display: block; }
+.th img, .st-bub .in img, .concern .th img, .c-item .th img, .sys-items .th img { position: absolute; left: 10%; top: 9%; width: 80%; height: 82%; max-width: none; max-height: none; object-fit: contain; }
+.th img.ph, .st-bub .in img.ph, .concern .th img.ph, .c-item .th img.ph, .sys-items .th img.ph { left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+.show-shelf { height: 230px; }
+.show-shelf img { height: 196px; width: auto; max-width: 31%; object-fit: contain; object-position: 50% 100%; }
+.show-shelf img:nth-child(2) { height: 226px; }
+.st-visual img { height: min(40vh, 320px); width: auto; max-height: none; max-width: 31%; object-fit: contain; object-position: 50% 100%; }
+.st-visual.photo img { height: min(46vh, 380px); width: 100%; max-width: 100%; object-fit: cover; }
+.p-thumbs button { position: relative; }
+.p-thumbs img { position: absolute; left: 8%; top: 8%; width: 84%; height: 84%; max-width: none; max-height: none; object-fit: contain; }
+
+.consultant[hidden], .window .consultant[hidden] { display: none !important; }
