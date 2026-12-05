@@ -188,34 +188,67 @@ function renderProgram() {
   $('#progAdd').onclick = () => { items.forEach(([p, q]) => (cart[p.id] = Math.max(cart[p.id] || 0, q))); store.set('vip_cart', cart); refreshCounts(); bumpBadges(); haptic('ok'); openCart(); };
 }
 
-/* ───────── сторис: мини-презентация ───────── */
-function storyPic(s) { return P[(s.items && s.items[0]) || 'silver-water']; }
+/* ───────── сторис: мини-презентация (каждый слайд со своей анимацией) ───────── */
+const studioOf = (id) => (P[id] && P[id].studio && P[id].studio[0]) || (P[id] && P[id].img) || '';
 function renderStoriesRow() {
-  $('#storiesRow').innerHTML = D.stories.map((s, i) => { const p = s.id === 'packs' ? P['collagen'] : s.id === 'start' ? P['hayat-damlasi'] : s.id === 'order' ? P['coffee-ganoderma'] : s.id === 'delivery' ? P['gold-power-strips'] : s.id === 'system' ? P['nitro-energy'] : storyPic(s);
+  const pics = { who: 'silver-water', system: 'nitro-energy', waters: 'magnesium-water', order: 'coffee-ganoderma', packs: 'collagen', delivery: 'gold-power-strips', start: 'hayat-damlasi' };
+  $('#storiesRow').innerHTML = D.stories.map((s, i) => { const p = P[pics[s.id] || 'silver-water'];
     return `<button class="st-bub ${seen.has(s.id) ? 'seen' : ''}" data-story="${i}"><span class="ring"><span class="in">${p ? imgTag(p) : ''}</span></span>${esc(s.label)}</button>`; }).join('');
   $$('[data-story]').forEach((b) => (b.onclick = () => openStories(+b.dataset.story)));
 }
 let stI = 0, stTimer = null;
-const ST_MS = 7000;
+const ST_MS = 7500;
 function openStories(i = 0) { stI = i; $('#stories').classList.add('on'); $('#stories').setAttribute('aria-hidden', 'false'); haptic('light'); showStory(); syncBack(); }
 function closeStories() { clearTimeout(stTimer); $('#stories').classList.remove('on', 'paused'); $('#stories').setAttribute('aria-hidden', 'true'); store.set('vip_seen', [...seen]); renderStoriesRow(); syncBack(); }
+const words = (t) => esc(t).split(' ').map((w, k) => `<span class="w" style="animation-delay:${0.15 + k * 0.045}s">${w}</span>`).join(' ');
+function countUp(root) {
+  $$('[data-count]', root).forEach((el) => {
+    const to = +el.dataset.count, pre = el.dataset.pre || '', suf = el.dataset.suf || '', t0 = performance.now(), dur = 1100;
+    const tick = (t) => { const k = Math.min(1, (t - t0) / dur), v = Math.round(to * (1 - (1 - k) ** 3)); el.textContent = pre + v.toLocaleString('ru-RU') + suf; if (k < 1 && isOn('#stories')) requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  });
+}
+function storyVisual(s) {
+  if (s.id === 'who') {
+    const row = ['silver-water', 'collagen', 'king', 'nitro-energy', 'magnesium-water', 'coffee-ganoderma', 'gold-water', 'oxi-vip', 'vip-energy', 'gold-power-strips'];
+    const strip = row.map((id) => `<img src="${studioOf(id)}" alt="">`).join('');
+    return `<div class="sv-marquee"><div class="mq">${strip}${strip}</div></div>
+      <div class="sv-stats"><div><b data-count="${D.products.length}">0</b><span>продуктов</span></div><div><b data-count="4">0</b><span>шага системы</span></div><div><b data-count="31" data-pre="−" data-suf="%">0</b><span>выгода в пакете</span></div></div>`;
+  }
+  if (s.id === 'system') {
+    const th = ['silver-water', 'nitro-energy', 'multivitamin', 'collagen'];
+    return `<div class="sv-steps">${D.system.map((x, k) => `<div class="st" style="animation-delay:${0.25 + k * 0.35}s"><img src="${studioOf(th[k])}" alt=""><div><b>${x.n} · ${esc(x.title)}</b><small>${esc(x.text)}</small></div></div>`).join('')}<i class="line"></i></div>`;
+  }
+  if (s.id === 'waters') {
+    const w = [['silver-water', 'чистая среда', '#7fa6ff'], ['magnesium-water', 'нервы и сон', '#c08bff'], ['gold-water', 'ясность', '#ffcf6b']];
+    return `<div class="sv-waters">${w.map(([id, t, c], k) => `<div class="wc" style="--c:${c};animation-delay:${0.15 + k * 0.18}s"><img src="${studioOf(id)}" alt=""><span>${t}</span></div>`).join('')}</div>`;
+  }
+  if (s.id === 'order') {
+    return `<div class="sv-flow">
+      <div class="f" style="animation-delay:.2s">${icon('cart')}<span><b>Корзина</b><small>товары или готовая программа</small></span></div>
+      <div class="f" style="animation-delay:.9s"><em>−17%</em><span><b>Выгодный пакет</b><small>корзина считает сама</small></span></div>
+      <div class="f" style="animation-delay:1.6s">${icon('arrow')}<span><b>Заказ консультанту</b><small>оплата по QR, доставка</small></span></div></div>`;
+  }
+  if (s.id === 'packs') {
+    return `<div class="sv-big"><b data-count="31" data-pre="до −" data-suf="%">0</b><span>на каждый кейс в пакете ВИП</span></div>
+      <div class="sv-bars">${D.packs.map((pk, k) => `<div><span>${esc(pk.name)}</span><i style="--w:${Math.round(perCase(pk) / D.casePrice * 100)}%;animation-delay:${0.4 + k * 0.12}s"></i><em>${money(perCase(pk))}</em></div>`).join('')}</div>`;
+  }
+  if (s.id === 'delivery') {
+    return `<div class="sv-icons"><div style="animation-delay:.2s"><b>QR</b><span>оплата</span></div><div style="animation-delay:.5s"><b>📦</b><span>доставка</span></div><div style="animation-delay:.8s"><b>▶</b><span>видео распаковки</span></div></div>`;
+  }
+  const grid = ['silver-water', 'collagen', 'gold-water', 'king', 'hayat-damlasi', 'magnesium-water', 'oxi-vip', 'vip-energy', 'coffee-ganoderma'];
+  return `<div class="sv-grid">${grid.map((id, k) => `<img src="${studioOf(id)}" alt="" style="animation-delay:${k * 0.06}s">`).join('')}</div>`;
+}
 function showStory() {
   clearTimeout(stTimer);
   const s = D.stories[stI]; if (!s) return closeStories();
   seen.add(s.id);
   $('#stBars').innerHTML = D.stories.map((_, k) => `<i class="${k < stI ? 'done' : k === stI ? 'run' : ''}" style="--dur:${ST_MS}ms"><b></b></i>`).join('');
-  let vis = '';
-  if (s.steps) vis = `<div class="st-steps">${D.system.map((x) => `<div><b>${x.n}</b><span>${esc(x.title)}<small>${esc(x.text)}</small></span></div>`).join('')}</div>`;
-  else if (s.packs) vis = `<div class="st-ladder">${D.packs.map((pk) => `<div><span>${esc(pk.name)}</span><i style="width:${Math.round(perCase(pk) / D.casePrice * 100)}%"></i><em>${money(perCase(pk))}</em></div>`).join('')}</div>`;
-  else {
-    const ps = (s.items || []).map((id) => P[id]).filter(Boolean);
-    const pick = ps.length ? ps : [P[{ order: 'coffee-ganoderma', delivery: 'gold-power-strips', start: 'hayat-damlasi' }[s.id] || 'collagen']];
-    const photo = pick.length === 1 && pick[0].kind === 'photo';
-    vis = `<div class="st-visual ${photo ? 'photo' : ''}">${pick.map((p) => `<img src="${p.img}" alt="">`).join('')}</div>`;
-  }
-  $('#stSlide').innerHTML = `${vis}<div class="st-card"><h2>${esc(s.title)}</h2><p>${esc(s.text)}</p>${s.cta ? `<button class="btn btn-green" id="stCta">Подобрать программу</button>` : ''}</div>`;
-  $('#stSlide').style.animation = 'none'; void $('#stSlide').offsetWidth; $('#stSlide').style.animation = '';
+  $('#stSlide').className = `st-slide s-${s.id}`;
+  $('#stSlide').innerHTML = `<div class="sv">${storyVisual(s)}</div>
+    <div class="st-copy"><h2>${words(s.title)}</h2><p>${esc(s.text)}</p>${s.cta ? `<button class="btn btn-brass" id="stCta">Подобрать программу</button>` : ''}</div>`;
   const cta = $('#stCta'); if (cta) cta.onclick = (e) => { e.stopPropagation(); openBot('consult'); };
+  countUp($('#stSlide'));
   stTimer = setTimeout(nextStory, ST_MS);
 }
 function nextStory() { haptic('sel'); if (stI < D.stories.length - 1) { stI++; showStory(); } else closeStories(); }
@@ -225,7 +258,7 @@ $('#stPrev').onclick = prevStory;
 $('#stClose').onclick = closeStories;
 let pressT = 0;
 $('#stories').addEventListener('pointerdown', () => { pressT = Date.now(); clearTimeout(stTimer); $('#stories').classList.add('paused'); });
-$('#stories').addEventListener('pointerup', () => { $('#stories').classList.remove('paused'); if (Date.now() - pressT > 350) { stTimer = setTimeout(nextStory, 2500); } });
+$('#stories').addEventListener('pointerup', () => { $('#stories').classList.remove('paused'); if (Date.now() - pressT > 350) stTimer = setTimeout(nextStory, 2500); });
 
 /* ───────── каталог ───────── */
 function matches(p, q) {
@@ -271,6 +304,7 @@ function renderAbout() {
   $$('#system [data-open]').forEach((b) => (b.onclick = () => openProduct(b.dataset.open)));
   $('#channel').href = D.channel;
   $('#faq').innerHTML = D.faq.map((f) => `<details><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join('');
+  $('#faqWork').innerHTML = (D.faqWork || []).map((f) => `<details><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join('');
   $('#aboutPlay').onclick = () => openStories(0);
 }
 function renderPartners() {
@@ -306,7 +340,7 @@ function openProduct(id) {
   openId = id; haptic('light');
   const tabs = [['benefits', 'Польза'], ['usage', 'Как принимать'], ['composition', 'Состав'], ['about', 'Подробнее'], ['warnings', 'Важно']].filter(([k]) => p[k]);
   const rel = [...new Set(D.concerns.filter((c) => c.items.includes(id)).flatMap((c) => c.items))].filter((x) => x !== id).slice(0, 8);
-  const imgs = [p.img, ...(p.more || [])];
+  const imgs = [p.img, ...(p.more || []), ...(p.studio || []).filter((x) => x !== p.img)];
   $('#sheetIn').innerHTML = `<button class="sheet-close" id="pClose" aria-label="Закрыть">${icon('x')}</button>
     <div class="p-hero">${shot(p)}</div>
     ${imgs.length > 1 ? `<div class="p-thumbs">${imgs.map((src) => `<button data-img="${src}"><img src="${src}" alt=""></button>`).join('')}</div>` : ''}
